@@ -4,8 +4,16 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchNode, SearchStrategy
-from search_lib.problems import GridPathfinding, GridState, HanoiProblem, NQueensProblem, RobotGridProblem
+from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchNode, SearchStrategy, State
+from search_lib.problems import (
+    GridPathfinding,
+    GridState,
+    HanoiProblem,
+    HanoiState,
+    NQueensProblem,
+    NQueensState,
+    RobotGridProblem,
+)
 
 MAPS = Path(__file__).parent / "maps"
 
@@ -41,10 +49,10 @@ def show_board(problem: NQueensProblem, node: SearchNode) -> None:
 def show_maze(problem: GridPathfinding, node: SearchNode) -> None:
     show_path(problem, node)
     path = set()
-    while node:
+    while node.parent:
         path.add(node.state)
         node = node.parent
-    marks = {problem.initial_state: "S", problem.goal: "G"}
+    marks = {node.state: "S", problem.goal: "G"}
 
     def symbol(x: int, y: int) -> str:
         state = GridState(x, y)
@@ -64,14 +72,27 @@ class Example:
     parameter: str
     default: str
     algorithm: str
-    build: Callable[[str], Problem]
+    build: Callable[[str], tuple[Problem, State]]
     show: Callable[[Problem, SearchNode], None] = show_path
 
 
 EXAMPLES = {
-    "hanoi": Example("Torre de Hanoi", "Número de discos", "3", "graph-bfs", lambda p: HanoiProblem(int(p))),
+    "hanoi": Example(
+        "Torre de Hanoi",
+        "Número de discos",
+        "3",
+        "graph-bfs",
+        lambda p: (HanoiProblem(int(p)), HanoiState.initial(int(p))),
+    ),
     "robot": Example("Robô em grid", "Lado do grid", "5", "graph-bfs", lambda p: RobotGridProblem.open_square(int(p))),
-    "queens": Example("N-queens", "Valor de N", "8", "dfs", lambda p: NQueensProblem(int(p)), show_board),
+    "queens": Example(
+        "N-queens",
+        "Valor de N",
+        "8",
+        "dfs",
+        lambda p: (NQueensProblem(int(p)), NQueensState()),
+        show_board,
+    ),
     "maze": Example(
         "Labirinto",
         "Mapa em examples/maps",
@@ -93,9 +114,9 @@ def print_metrics(metrics: SearchMetrics) -> None:
 def run(name: str, parameter: str | None, algorithm: str | None, depth_limit: int | None) -> None:
     example = EXAMPLES[name]
     parameter = parameter or example.default
-    problem = example.build(parameter)
+    problem, initial_state = example.build(parameter)
     strategy = build_strategy(algorithm or example.algorithm, problem, depth_limit)
-    result = strategy.search(problem.initial_state)
+    result = strategy.search(initial_state)
 
     print(f"\n=== {example.title} ({parameter}) ===")
     node = result.solution_node

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from search_lib.core import Action, Problem, State
+
+CARDINAL_MOVES = (("U", 0, -1), ("D", 0, 1), ("L", -1, 0), ("R", 1, 0))
+DIAGONAL_MOVES = (("UL", -1, -1), ("UR", 1, -1), ("DL", -1, 1), ("DR", 1, 1))
 
 
 @dataclass(frozen=True)
@@ -28,52 +33,68 @@ class GridMove(Action):
     dx: int
     dy: int
     grid: Grid
+    cost: float = 1.0
 
     def apply(self, state: GridState) -> tuple[GridState, float] | None:
         x, y = state.x + self.dx, state.y + self.dy
-        return (GridState(x, y), 1.0) if self.grid.is_free(x, y) else None
+        return (GridState(x, y), self.cost) if self.grid.is_free(x, y) else None
 
     def __repr__(self) -> str:
         return self.name
 
 
+def _parse_map(path: str | Path) -> tuple[Grid, GridState | None, GridState]:
+    rows = [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    obstacles, start, goal = set(), None, None
+    for y, row in enumerate(rows):
+        for x, char in enumerate(row):
+            if char == "#":
+                obstacles.add((x, y))
+            elif char == "S":
+                start = GridState(x, y)
+            elif char == "G":
+                goal = GridState(x, y)
+    if goal is None:
+        raise ValueError("O mapa precisa ter 'G' (objetivo).")
+    return Grid(max(map(len, rows)), len(rows), frozenset(obstacles)), start, goal
+
+
 class GridPathfinding(Problem):
-    def __init__(self, grid: Grid, initial_state: GridState, goal: GridState):
-        self.grid = grid
-        self.initial_state = initial_state
-        self.goal = goal
-        self._moves = [
-            GridMove("U", 0, -1, grid),
-            GridMove("D", 0, 1, grid),
-            GridMove("L", -1, 0, grid),
-            GridMove("R", 1, 0, grid),
-        ]
+    def __init__(
+        self,
+        map_limits: tuple[int, int] = (10, 10),
+        goal: GridState | None = None,
+        obstacles: Iterable[tuple[int, int]] = (),
+        allow_diagonals: bool = False,
+        file: str | Path | None = None,
+    ):
+        if file is not None:
+            self.grid, _, self.goal = _parse_map(file)
+        else:
+            width, height = map_limits
+            self.grid = Grid(width, height, frozenset(obstacles))
+            self.goal = goal or GridState(width - 1, height - 1)
+        self.allow_diagonals = allow_diagonals
+        specs = CARDINAL_MOVES + (DIAGONAL_MOVES if allow_diagonals else ())
+        self._moves = [GridMove(name, dx, dy, self.grid, math.hypot(dx, dy)) for name, dx, dy in specs]
 
     @classmethod
-    def open_square(cls, size: int) -> GridPathfinding:
-        return cls(Grid(size, size), GridState(0, 0), GridState(size - 1, size - 1))
+    def open_square(cls, size: int, allow_diagonals: bool = False) -> tuple[GridPathfinding, GridState]:
+        return cls((size, size), GridState(size - 1, size - 1), allow_diagonals=allow_diagonals), GridState(0, 0)
 
     @classmethod
-    def from_file(cls, path: str | Path) -> GridPathfinding:
-        rows = [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
-        obstacles, start, goal = set(), None, None
-        for y, row in enumerate(rows):
-            for x, char in enumerate(row):
-                if char == "#":
-                    obstacles.add((x, y))
-                elif char == "S":
-                    start = GridState(x, y)
-                elif char == "G":
-                    goal = GridState(x, y)
-        if start is None or goal is None:
+    def from_file(cls, path: str | Path, allow_diagonals: bool = False) -> tuple[GridPathfinding, GridState]:
+        grid, start, goal = _parse_map(path)
+        if start is None:
             raise ValueError("O mapa precisa ter 'S' (início) e 'G' (objetivo).")
-        return cls(Grid(max(map(len, rows)), len(rows), frozenset(obstacles)), start, goal)
+        return cls((grid.width, grid.height), goal, grid.obstacles, allow_diagonals=allow_diagonals), start
 
     def actions(self, state: GridState) -> list[Action]:
-        return self._moves
+        return [move for move in self._moves if self.grid.is_free(state.x + move.dx, state.y + move.dy)]
 
     def is_goal(self, state: GridState) -> bool:
         return state == self.goal
 
     def heuristic(self, state: GridState) -> float:
-        return abs(state.x - self.goal.x) + abs(state.y - self.goal.y)
+        dx, dy = abs(state.x - self.goal.x), abs(state.y - self.goal.y)
+        return math.hypot(dx, dy) if self.allow_diagonals else float(dx + dy)

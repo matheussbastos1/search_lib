@@ -30,18 +30,18 @@ tests/
 
 ## Núcleo
 
-| Componente       | Responsabilidade                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| `State`          | Configuração do problema. Deve ser imutável e hashável (ex.: `dataclass(frozen=True)`). |
-| `Action`         | `apply(state)` retorna `(próximo_estado, custo)` ou `None` se a ação for inválida.      |
-| `Problem`        | `actions(state)`, `is_goal(state)` e, opcionalmente, `heuristic(state)`.                |
-| `SearchNode`     | Estado, pai, ação, custo acumulado e profundidade; `expand()` e `get_path()`.           |
-| `SearchStrategy` | Base dos algoritmos: recebe um `Problem` e implementa `search(initial_state)`.          |
-| `SearchResult`   | Nó solução (ou `None`) e `SearchMetrics`.                                               |
+| Componente       | Responsabilidade                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `State`          | Configuração do problema. Deve ser imutável e hashável (ex.: `dataclass(frozen=True)`).      |
+| `Action`         | `apply(state)` retorna `(próximo_estado, custo)` ou `None` se a ação não se aplicar.         |
+| `Problem`        | `actions(state)`, `is_goal(state)`, `heuristic(state)` e `random_walk(state, steps, ...)`.   |
+| `SearchNode`     | Estado, pai, ação, custo acumulado e profundidade; `expand()` e `get_path()`.                |
+| `SearchStrategy` | Base dos algoritmos: recebe um `Problem` e implementa `search(initial_state)`.               |
+| `SearchResult`   | Nó solução (ou `None`) e `SearchMetrics`.                                                    |
 
-`actions(state)` pode devolver ações candidatas: as que não se aplicam ao estado são descartadas pelo
-algoritmo quando `apply` retorna `None`. O controle de estados visitados é responsabilidade da estratégia,
-nunca do problema.
+`Problem` representa apenas o espaço de estados e as regras — ele **não armazena o estado inicial**, que é
+passado diretamente para `strategy.search(initial_state)`. O método `actions(state)` retorna apenas as ações
+aplicáveis ao estado, e o controle de estados visitados fica sempre na estratégia.
 
 ### Métricas
 
@@ -56,46 +56,40 @@ nunca do problema.
 
 Todos derivam de `FrontierSearch`, que implementa o laço de busca uma única vez:
 
-| Algoritmo                   | Fronteira | Observações                                                       |
-| --------------------------- | --------- | ----------------------------------------------------------------- |
-| `BFS(problem)`              | FIFO      | Árvore; ótima com custos unitários, mas revisita estados.         |
-| `DFS(problem)`              | LIFO      | Árvore; não é ótima e pode não terminar com ciclos.               |
-| `DLS(problem, depth_limit)` | LIFO      | DFS que não expande nós na profundidade limite.                   |
-| `GraphSearch(problem, mode)`| `"bfs"` ou `"dfs"` | Descarta estados já gerados; termina em espaços finitos. |
-
-Para criar um novo algoritmo, estenda `SearchStrategy` (ou `FrontierSearch`, ajustando `lifo`,
-`depth_limit` e `skip_reached`).
+| Algoritmo                    | Fronteira          | Observações                                              |
+| ---------------------------- | ------------------ | -------------------------------------------------------- |
+| `BFS(problem)`               | FIFO               | Árvore; ótima com custos unitários, mas revisita estados.|
+| `DFS(problem)`               | LIFO               | Árvore; não é ótima e pode não terminar com ciclos.      |
+| `DLS(problem, depth_limit)`  | LIFO               | DFS que não expande nós na profundidade limite.          |
+| `GraphSearch(problem, mode)` | `"bfs"` ou `"dfs"` | Descarta estados já gerados; termina em espaços finitos. |
 
 ## Problemas
 
-Importe de `search_lib.problems`. Todos expõem `initial_state`.
+Importe de `search_lib.problems`.
 
-* **`HanoiProblem(disks=3, pegs=3)`**: os discos ficam em tuplas da base para o topo e devem ir da primeira
-  para a última haste. A solução ótima tem `2**n - 1` movimentos.
-* **`NQueensProblem(size=8)`**: posiciona uma rainha por linha, rejeitando conflitos de coluna e diagonal.
-  `N=2` e `N=3` não têm solução.
-* **`RobotGridProblem(map_size, initial_state, goal_position, obstacles=(), allowed_actions=..., goal_direction=None)`**:
+* **`HanoiProblem(disks=3, pegs=3)`**: discos em tuplas da base ao topo; estado inicial criado via
+  `HanoiState.initial(disks, pegs)`. A solução ótima tem `2**n - 1` movimentos.
+* **`NQueensProblem(size=8)`**: posiciona uma rainha por linha a partir de `NQueensState()`, rejeitando
+  conflitos de coluna e diagonal. `N=2` e `N=3` não têm solução.
+* **`RobotGridProblem(map_size, goal_position, obstacles=(), allowed_actions=..., goal_direction=None)`**:
   robô com `x`, `y` e `Direction`; ações `L`, `R` e `F` (configuráveis). Como as ações são reversíveis,
   prefira `GraphSearch`.
-* **`GridPathfinding(grid, initial_state, goal)`**: caminho com movimentos `U`, `D`, `L`, `R` em um `Grid`
-  com obstáculos. Pode ser lido de arquivo com `GridPathfinding.from_file(path)` (`S` início, `G` objetivo,
-  `#` obstáculo, `.` livre).
-
-`RobotGridProblem.open_square(n)` e `GridPathfinding.open_square(n)` criam um grid `n x n` vazio, do canto
-superior esquerdo ao inferior direito.
+* **`GridPathfinding(map_limits=(10, 10), goal=None, obstacles=(), allow_diagonals=False, file=None)`**:
+  caminho em um `Grid` com movimentos ortogonais e diagonais opcionais (custo $\sqrt{2}$). `from_file(path)`
+  e `open_square(n)` retornam o par `(problem, initial_state)`.
 
 ```python
 from search_lib import GraphSearch
-from search_lib.problems import HanoiProblem
+from search_lib.problems import HanoiProblem, HanoiState
 
 problem = HanoiProblem(disks=3)
-result = GraphSearch(problem).search(problem.initial_state)
+result = GraphSearch(problem).search(HanoiState.initial(disks=3))
 print(result.solution_node.get_path(), result.metrics)
 ```
 
 ## Execução
 
-Comandos executados a partir da raiz do projeto.
+Comandos executados a partir da raiz do projeto:
 
 ```text
 python -m unittest discover -s tests -v
@@ -110,8 +104,6 @@ python run.py robot 6
 python run.py queens 8 --algorithm dls --depth-limit 8
 python run.py maze small --algorithm bfs
 ```
-
-O segundo argumento é o tamanho da instância ou, para `maze`, o nome de um mapa em `examples/maps`.
 
 Experimentos (CSV na saída padrão; `--plot` salva gráficos em `examples/plots`, requer `pip install .[plot]`):
 

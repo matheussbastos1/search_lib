@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -23,6 +24,29 @@ class Problem(ABC):
 
     def heuristic(self, state: State) -> float:
         return 0.0
+
+    def random_walk(
+        self,
+        initial_state: State,
+        steps: int,
+        avoid_repeats: bool = False,
+        rng: random.Random | None = None,
+    ) -> State:
+        chooser = rng or random
+        current = initial_state
+        visited = {current}
+        for _ in range(steps):
+            neighbors = [
+                outcome[0]
+                for action in self.actions(current)
+                if (outcome := action.apply(current)) is not None
+            ]
+            if not neighbors:
+                break
+            candidates = [state for state in neighbors if state not in visited] if avoid_repeats else neighbors
+            current = chooser.choice(candidates or neighbors)
+            visited.add(current)
+        return current
 
 
 class SearchNode:

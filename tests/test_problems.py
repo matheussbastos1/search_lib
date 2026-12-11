@@ -1,4 +1,8 @@
+import math
+import random
+import tempfile
 import unittest
+from pathlib import Path
 
 from search_lib import BFS, DFS, DLS, GraphSearch
 from search_lib.problems import (
@@ -27,24 +31,27 @@ class HanoiTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             state.pegs = ()
 
-    def test_invalid_moves_are_rejected(self):
+    def test_actions_and_invalid_moves(self):
         state = HanoiState(((2,), (1,), ()))
         self.assertIsNone(HanoiMove(0, 1).apply(state))
         self.assertIsNone(HanoiMove(2, 0).apply(state))
         self.assertEqual(HanoiMove(1, 0).apply(state), (HanoiState(((2, 1), (), ())), 1.0))
+        self.assertEqual(set(HanoiProblem(2).actions(state)), {HanoiMove(0, 2), HanoiMove(1, 0), HanoiMove(1, 2)})
 
-    def test_known_optimal_lengths(self):
+    def test_known_optimal_lengths_and_random_walk(self):
         for disks in (1, 2, 3):
             with self.subTest(disks=disks):
                 problem = HanoiProblem(disks)
-                node = GraphSearch(problem).search(problem.initial_state).solution_node
+                node = GraphSearch(problem).search(HanoiState.initial(disks)).solution_node
                 self.assertEqual(node.depth, 2**disks - 1)
                 self.assertEqual(node.cost, 2**disks - 1)
+        walked = HanoiProblem(3).random_walk(HanoiState.initial(3), steps=5, avoid_repeats=True, rng=random.Random(1))
+        self.assertIsInstance(walked, HanoiState)
 
 
 class RobotGridTests(unittest.TestCase):
     def make_problem(self, **overrides):
-        arguments = dict(map_size=(3, 3), initial_state=RobotState(0, 0, Direction.EAST), goal_position=(2, 0))
+        arguments = dict(map_size=(3, 3), goal_position=(2, 0))
         return RobotGridProblem(**arguments | overrides)
 
     def test_forward_respects_bounds_and_obstacles(self):
@@ -57,35 +64,50 @@ class RobotGridTests(unittest.TestCase):
         self.assertEqual(action.apply(RobotState(1, 1, Direction.NORTH)), (RobotState(1, 1, Direction.EAST), 1.0))
 
     def test_configurable_actions_and_optional_goal_direction(self):
+        start = RobotState(0, 0, Direction.EAST)
         problem = self.make_problem(allowed_actions=("F",), goal_position=(1, 0), goal_direction=Direction.EAST)
-        self.assertEqual([action.kind for action in problem.actions(problem.initial_state)], [RobotActionKind.FORWARD])
-        self.assertEqual(GraphSearch(problem).search(problem.initial_state).solution_node.depth, 1)
+        self.assertEqual([action.kind for action in problem.actions(start)], [RobotActionKind.FORWARD])
+        self.assertEqual(GraphSearch(problem).search(start).solution_node.depth, 1)
 
         impossible = self.make_problem(allowed_actions=[RobotActionKind.FORWARD], goal_position=(0, 1))
-        self.assertIsNone(GraphSearch(impossible).search(impossible.initial_state).solution_node)
+        self.assertIsNone(GraphSearch(impossible).search(start).solution_node)
 
     def test_graph_search_handles_reversible_actions(self):
         problem = self.make_problem(goal_position=(1, 1))
-        result = GraphSearch(problem).search(problem.initial_state)
+        result = GraphSearch(problem).search(RobotState(0, 0, Direction.EAST))
         self.assertEqual(result.solution_node.depth, 3)
         self.assertLessEqual(result.metrics.nodes_generated, 3 * 3 * 4)
 
     def test_bfs_finds_minimum_path(self):
         problem = self.make_problem()
-        self.assertEqual(BFS(problem).search(problem.initial_state).solution_node.depth, 2)
+        self.assertEqual(BFS(problem).search(RobotState(0, 0, Direction.EAST)).solution_node.depth, 2)
 
 
 class GridPathfindingTests(unittest.TestCase):
-    def test_moves_respect_bounds_and_obstacles(self):
-        problem = GridPathfinding(Grid(2, 2, frozenset({(1, 0)})), GridState(0, 0), GridState(1, 1))
-        outcomes = {repr(move): move.apply(problem.initial_state) for move in problem.actions(problem.initial_state)}
-        self.assertEqual(outcomes, {"U": None, "D": (GridState(0, 1), 1.0), "L": None, "R": None})
+    def test_actions_return_only_free_moves(self):
+        problem = GridPathfinding((2, 2), GridState(1, 1), obstacles={(1, 0)})
+        self.assertEqual([repr(move) for move in problem.actions(GridState(0, 0))], ["D"])
 
     def test_bfs_and_dls_find_shortest_path_on_open_grid(self):
-        problem = GridPathfinding.open_square(4)
+        problem, start = GridPathfinding.open_square(4)
         for strategy in (BFS(problem), DLS(problem, depth_limit=6), GraphSearch(problem)):
             with self.subTest(strategy=type(strategy).__name__):
-                self.assertEqual(strategy.search(problem.initial_state).solution_node.depth, 6)
+                self.assertEqual(strategy.search(start).solution_node.depth, 6)
+
+    def test_diagonals_and_from_file(self):
+        problem, start = GridPathfinding.open_square(3, allow_diagonals=True)
+        node = GraphSearch(problem).search(start).solution_node
+        self.assertEqual(node.depth, 2)
+        self.assertAlmostEqual(node.cost, 2 * math.sqrt(2))
+        self.assertAlmostEqual(problem.heuristic(start), 2 * math.sqrt(2))
+
+        with tempfile.TemporaryDirectory() as folder:
+            map_file = Path(folder) / "m.txt"
+            map_file.write_text("S.#\n..G\n", encoding="utf-8")
+            loaded, loaded_start = GridPathfinding.from_file(map_file)
+            self.assertEqual(loaded_start, GridState(0, 0))
+            self.assertEqual(GraphSearch(loaded).search(loaded_start).solution_node.depth, 3)
+            self.assertEqual(GridPathfinding(file=map_file).goal, GridState(2, 1))
 
 
 class NQueensTests(unittest.TestCase):
@@ -102,24 +124,24 @@ class NQueensTests(unittest.TestCase):
         self.assertIsNone(PlaceQueenAction(0).apply(state))
         self.assertIsNone(PlaceQueenAction(1).apply(state))
         self.assertIsNotNone(PlaceQueenAction(2).apply(state))
+        self.assertEqual(NQueensProblem(4).actions(state), [PlaceQueenAction(2), PlaceQueenAction(3)])
 
     def test_bfs_finds_valid_four_queens_solution(self):
         problem = NQueensProblem(4)
-        self.assert_valid_solution(BFS(problem).search(problem.initial_state).solution_node.state, 4)
+        self.assert_valid_solution(BFS(problem).search(NQueensState()).solution_node.state, 4)
 
     def test_dfs_and_dls_find_eight_queens_solution(self):
         problem = NQueensProblem(8)
         for strategy in (DFS(problem), DLS(problem, depth_limit=8)):
             with self.subTest(strategy=type(strategy).__name__):
-                self.assert_valid_solution(strategy.search(problem.initial_state).solution_node.state, 8)
+                self.assert_valid_solution(strategy.search(NQueensState()).solution_node.state, 8)
 
     def test_depth_limit_and_unsolvable_instances(self):
         problem = NQueensProblem(4)
-        self.assertIsNone(DLS(problem, depth_limit=3).search(problem.initial_state).solution_node)
+        self.assertIsNone(DLS(problem, depth_limit=3).search(NQueensState()).solution_node)
         for size in (2, 3):
             with self.subTest(size=size):
-                problem = NQueensProblem(size)
-                self.assertIsNone(GraphSearch(problem).search(problem.initial_state).solution_node)
+                self.assertIsNone(GraphSearch(NQueensProblem(size)).search(NQueensState()).solution_node)
 
 
 if __name__ == "__main__":

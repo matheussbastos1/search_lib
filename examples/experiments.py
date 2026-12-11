@@ -3,8 +3,15 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchStrategy
-from search_lib.problems import GridPathfinding, HanoiProblem, NQueensProblem, RobotGridProblem
+from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchStrategy, State
+from search_lib.problems import (
+    GridPathfinding,
+    HanoiProblem,
+    HanoiState,
+    NQueensProblem,
+    NQueensState,
+    RobotGridProblem,
+)
 
 PLOTS = Path(__file__).parent / "plots"
 
@@ -15,9 +22,9 @@ def corner_to_corner_dls(problem: GridPathfinding) -> DLS:
     return DLS(problem, problem.grid.width + problem.grid.height - 2)
 
 
-EXPERIMENTS: dict[str, tuple[range, Callable[[int], Problem], Strategies]] = {
-    "hanoi": (range(1, 7), HanoiProblem, {"graph-bfs": GraphSearch}),
-    "queens": (range(1, 11), NQueensProblem, {"dfs": DFS}),
+EXPERIMENTS: dict[str, tuple[range, Callable[[int], tuple[Problem, State]], Strategies]] = {
+    "hanoi": (range(1, 7), lambda n: (HanoiProblem(n), HanoiState.initial(n)), {"graph-bfs": GraphSearch}),
+    "queens": (range(1, 11), lambda n: (NQueensProblem(n), NQueensState()), {"dfs": DFS}),
     "robot": (range(2, 8), RobotGridProblem.open_square, {"graph-bfs": GraphSearch}),
     "grid-tree": (range(4, 8), GridPathfinding.open_square, {"bfs": BFS, "dls": corner_to_corner_dls}),
     "grid-graph": (
@@ -32,9 +39,9 @@ def run(name: str) -> dict[str, list[SearchMetrics]]:
     sizes, build, strategies = EXPERIMENTS[name]
     results = {algorithm: [] for algorithm in strategies}
     for size in sizes:
-        problem = build(size)
+        problem, initial_state = build(size)
         for algorithm, strategy in strategies.items():
-            result = strategy(problem).search(problem.initial_state)
+            result = strategy(problem).search(initial_state)
             depth = result.solution_node.depth if result.solution_node else ""
             metrics = result.metrics
             print(f"{name},{size},{algorithm},{depth},{metrics.nodes_expanded},{metrics.execution_time:.8f}")

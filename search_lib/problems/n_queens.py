@@ -5,7 +5,7 @@ from search_lib.core import Action, Problem, State
 
 @dataclass(frozen=True)
 class NQueensState(State):
-    positions: tuple[int, ...]
+    positions: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -26,11 +26,20 @@ class PlaceQueenAction(Action):
 class NQueensProblem(Problem):
     def __init__(self, size: int = 8):
         self.size = size
-        self.initial_state = NQueensState(())
         self._placements = [PlaceQueenAction(column) for column in range(size)]
 
     def actions(self, state: NQueensState) -> list[Action]:
-        return self._placements
+        row = len(state.positions)
+        if row >= self.size:
+            return []
+        return [
+            action
+            for action in self._placements
+            if all(
+                col != action.column and abs(col - action.column) != row - prev_row
+                for prev_row, col in enumerate(state.positions)
+            )
+        ]
 
     def is_goal(self, state: NQueensState) -> bool:
         return len(state.positions) == self.size

@@ -54,28 +54,28 @@ class RobotGridProblem(Problem):
     def __init__(
         self,
         map_size: tuple[int, int],
-        initial_state: RobotState,
         goal_position: tuple[int, int],
         obstacles: Iterable[tuple[int, int]] = (),
         allowed_actions: Iterable[RobotActionKind | str] = tuple(RobotActionKind),
         goal_direction: Direction | None = None,
     ):
-        self.initial_state = initial_state
+        self.grid = Grid(*map_size, frozenset(obstacles))
         self.goal_position = goal_position
         self.goal_direction = goal_direction
-        grid = Grid(*map_size, frozenset(obstacles))
         kinds = dict.fromkeys(map(RobotActionKind, allowed_actions))
-        self._actions = [RobotAction(kind, grid) for kind in kinds]
+        self._actions = [RobotAction(kind, self.grid) for kind in kinds]
 
     @classmethod
-    def open_square(cls, size: int) -> RobotGridProblem:
-        return cls((size, size), RobotState(0, 0, Direction.EAST), (size - 1, size - 1))
+    def open_square(cls, size: int) -> tuple[RobotGridProblem, RobotState]:
+        return cls((size, size), (size - 1, size - 1)), RobotState(0, 0, Direction.EAST)
 
     def actions(self, state: RobotState) -> list[Action]:
-        return self._actions
+        dx, dy = state.direction.value
+        can_advance = self.grid.is_free(state.x + dx, state.y + dy)
+        return [action for action in self._actions if action.kind is not RobotActionKind.FORWARD or can_advance]
 
     def is_goal(self, state: RobotState) -> bool:
         return (state.x, state.y) == self.goal_position and self.goal_direction in (None, state.direction)
 
     def heuristic(self, state: RobotState) -> float:
-        return abs(state.x - self.goal_position[0]) + abs(state.y - self.goal_position[1])
+        return float(abs(state.x - self.goal_position[0]) + abs(state.y - self.goal_position[1]))
