@@ -1,20 +1,14 @@
+from search_lib.problems.grid import Grid, GridMove, GridPathfinding, GridState
 from search_lib.problems.hanoi import HanoiMove, HanoiProblem, HanoiState
-from search_lib.problems.n_queens import (
-    NQueensProblem,
-    NQueensState,
-    PlaceQueenAction,
-    format_board,
-)
-from search_lib.problems.robot_grid import (
-    Direction,
-    RobotAction,
-    RobotActionKind,
-    RobotGridProblem,
-    RobotState,
-)
+from search_lib.problems.n_queens import NQueensProblem, NQueensState, PlaceQueenAction
+from search_lib.problems.robot_grid import Direction, RobotAction, RobotActionKind, RobotGridProblem, RobotState
 
 __all__ = [
     "Direction",
+    "Grid",
+    "GridMove",
+    "GridPathfinding",
+    "GridState",
     "HanoiMove",
     "HanoiProblem",
     "HanoiState",
@@ -25,5 +19,4 @@ __all__ = [
     "RobotActionKind",
     "RobotGridProblem",
     "RobotState",
-    "format_board",
 ]
