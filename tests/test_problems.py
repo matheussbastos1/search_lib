@@ -60,8 +60,10 @@ class RobotGridTests(unittest.TestCase):
         self.assertIsNone(action.apply(RobotState(0, 0, Direction.NORTH)))
 
     def test_turn_changes_only_direction(self):
-        action = RobotAction(RobotActionKind.TURN_RIGHT, Grid(3, 3))
-        self.assertEqual(action.apply(RobotState(1, 1, Direction.NORTH)), (RobotState(1, 1, Direction.EAST), 1.0))
+        turn_right = RobotAction(RobotActionKind.TURN_RIGHT, Grid(3, 3))
+        turn_left = RobotAction(RobotActionKind.TURN_LEFT, Grid(3, 3))
+        self.assertEqual(turn_right.apply(RobotState(1, 1, Direction.NORTH)), (RobotState(1, 1, Direction.EAST), 1.0))
+        self.assertEqual(turn_left.apply(RobotState(1, 1, Direction.NORTH)), (RobotState(1, 1, Direction.WEST), 1.0))
 
     def test_configurable_actions_and_optional_goal_direction(self):
         start = RobotState(0, 0, Direction.EAST)
@@ -69,8 +71,17 @@ class RobotGridTests(unittest.TestCase):
         self.assertEqual([action.kind for action in problem.actions(start)], [RobotActionKind.FORWARD])
         self.assertEqual(GraphSearch(problem).search(start).solution_node.depth, 1)
 
+        mismatch = self.make_problem(goal_position=(1, 0), goal_direction=Direction.SOUTH)
+        self.assertFalse(mismatch.is_goal(RobotState(1, 0, Direction.EAST)))
+        mismatch_solution = GraphSearch(mismatch).search(start).solution_node
+        self.assertEqual([repr(action) for action in mismatch_solution.get_path()], ["F", "R"])
+
         impossible = self.make_problem(allowed_actions=[RobotActionKind.FORWARD], goal_position=(0, 1))
         self.assertIsNone(GraphSearch(impossible).search(start).solution_node)
+        impossible_turn = self.make_problem(
+            allowed_actions=[RobotActionKind.FORWARD], goal_position=(1, 0), goal_direction=Direction.SOUTH
+        )
+        self.assertIsNone(GraphSearch(impossible_turn).search(start).solution_node)
 
     def test_graph_search_handles_reversible_actions(self):
         problem = self.make_problem(goal_position=(1, 1))
@@ -81,6 +92,23 @@ class RobotGridTests(unittest.TestCase):
     def test_bfs_finds_minimum_path(self):
         problem = self.make_problem()
         self.assertEqual(BFS(problem).search(RobotState(0, 0, Direction.EAST)).solution_node.depth, 2)
+
+    def test_obstacles_heuristic_open_square_and_invalid_size(self):
+        square_problem, square_start = RobotGridProblem.open_square(3)
+        self.assertEqual(square_start, RobotState(0, 0, Direction.EAST))
+        self.assertEqual(GraphSearch(square_problem).search(square_start).solution_node.depth, 5)
+
+        detour_problem = self.make_problem(obstacles={(1, 0)})
+        detour_start = RobotState(0, 0, Direction.EAST)
+        self.assertEqual(detour_problem.heuristic(detour_start), 2.0)
+        self.assertEqual(GraphSearch(detour_problem).search(detour_start).solution_node.depth, 7)
+
+        for invalid in ((0, 3), (3, 0)):
+            with self.subTest(map_size=invalid):
+                with self.assertRaises(ValueError):
+                    RobotGridProblem(invalid, (0, 0))
+        with self.assertRaises(ValueError):
+            RobotGridProblem.open_square(0)
 
 
 class GridPathfindingTests(unittest.TestCase):

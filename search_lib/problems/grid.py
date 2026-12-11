@@ -17,6 +17,10 @@ class Grid:
     height: int
     obstacles: frozenset[tuple[int, int]] = frozenset()
 
+    def __post_init__(self) -> None:
+        if self.width < 1 or self.height < 1:
+            raise ValueError(f"dimensões do grid devem ser >= 1, recebido: {(self.width, self.height)}")
+
     def is_free(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in self.obstacles
 
