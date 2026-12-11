@@ -1,16 +1,10 @@
-# Pastas temporárias e cache do Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-
-# Ambientes virtuais
+*.py[cod]
 venv/
 .venv/
 env/
-
-# Configurações de IDEs
 .vscode/
-
-# Resultado de teste
+.idea/
+*.egg-info/
+examples/plots/
 *.png

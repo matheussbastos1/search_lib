@@ -1,139 +1,121 @@
 # search_lib
 
-Biblioteca desenvolvida para implementação e experimentação de algoritmos de busca em espaços de estados.
-
-A `search_lib` fornece uma arquitetura modular para representar problemas, estados, ações e estratégias de busca. A estrutura permite adicionar novos problemas e algoritmos sem modificar o núcleo da biblioteca.
+Biblioteca para implementação e experimentação de algoritmos de busca em espaços de estados.
 
 ## Equipe
 
-* **Gustavo Felipe**
-* **Lucas Carvalho**
-* **Cauan Abraão**
+* **Erik Vinicius**
+* **Kélven Alves**
+* **João Pedro Araújo**
+* **Matheus Bastos**
 
-## Sobre o projeto
+## Objetivo
 
-A biblioteca foi projetada para separar a representação de um problema da estratégia utilizada para solucioná-lo.
+Modelar e validar problemas clássicos de Inteligência Artificial (Torre de Hanoi, N-Queens, Robô em Grid e
+Labirinto) reutilizando as abstrações da biblioteca, sem duplicar a lógica dos algoritmos de busca.
 
-A arquitetura principal é composta por:
+## Estrutura
 
 ```text
-Problem
-├── State
-├── Action
-└── SearchStrategy
-    └── SearchNode
+search_lib/
+├── core.py          State, Action, Problem, SearchNode, SearchStrategy, SearchMetrics, SearchResult
+├── algorithms.py    BFS, DFS, DLS, GraphSearch
+└── problems/        hanoi, n_queens, robot_grid, grid
+examples/
+├── run.py           launcher (CLI e menu interativo)
+├── experiments.py   métricas em CSV e gráficos opcionais
+└── maps/            labirintos em texto
+tests/
 ```
 
-Essa separação permite que diferentes problemas sejam executados utilizando diferentes algoritmos de busca.
+## Núcleo
 
-## Componentes principais
+| Componente       | Responsabilidade                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `State`          | Configuração do problema. Deve ser imutável e hashável (ex.: `dataclass(frozen=True)`). |
+| `Action`         | `apply(state)` retorna `(próximo_estado, custo)` ou `None` se a ação for inválida.      |
+| `Problem`        | `actions(state)`, `is_goal(state)` e, opcionalmente, `heuristic(state)`.                |
+| `SearchNode`     | Estado, pai, ação, custo acumulado e profundidade; `expand()` e `get_path()`.           |
+| `SearchStrategy` | Base dos algoritmos: recebe um `Problem` e implementa `search(initial_state)`.          |
+| `SearchResult`   | Nó solução (ou `None`) e `SearchMetrics`.                                               |
 
-| Componente       | Responsabilidade                                                       |
-| ---------------- | ---------------------------------------------------------------------- |
-| `State`          | Representa uma configuração ou estado do problema.                     |
-| `Action`         | Representa uma transformação entre estados.                            |
-| `Problem`        | Define as regras do problema, suas ações, objetivo e heurística.       |
-| `SearchNode`     | Representa um nó durante a busca e mantém o estado, pai, ação e custo. |
-| `SearchStrategy` | Define a estrutura base para os algoritmos de busca.                   |
+`actions(state)` pode devolver ações candidatas: as que não se aplicam ao estado são descartadas pelo
+algoritmo quando `apply` retorna `None`. O controle de estados visitados é responsabilidade da estratégia,
+nunca do problema.
 
-## `State`
-
-Representa uma configuração do problema.
-
-Um estado deve permitir **comparação e hash**, pois pode ser utilizado em estruturas como `set` e `dict`. Sempre que possível, sua representação interna deve utilizar estruturas imutáveis, como `tuple` ou `frozenset`.
-
-## `Action`
-
-Representa uma ação capaz de transformar um estado em outro.
-
-O método `apply(state)` deve:
-
-* receber o estado atual;
-* retornar o novo estado quando a ação for válida;
-* retornar `None` quando a ação não puder ser aplicada.
-
-Ações não devem alterar diretamente o estado recebido.
-
-## `Problem`
-
-Representa as regras e características do problema de busca.
-
-Toda implementação deve fornecer:
-
-* `actions(state)` — retorna as ações válidas para o estado;
-* `is_goal(state)` — verifica se o estado é um estado objetivo;
-* `heuristic(state)` — fornece uma estimativa do custo restante, quando aplicável.
-
-A classe `Problem` deve representar as regras do problema e não controlar o estado da busca. Informações como estados visitados devem ser responsabilidade da estratégia de busca.
-
-## `SearchNode`
-
-Representa um nó gerado durante a busca.
-
-Cada nó mantém:
-
-| Atributo | Responsabilidade                    |
-| -------- | ----------------------------------- |
-| `state`  | Estado representado pelo nó.        |
-| `parent` | Nó que gerou o estado atual.        |
-| `action` | Ação utilizada para gerar o nó.     |
-| `cost`   | Custo acumulado desde o nó inicial. |
-
-A relação entre `parent` e os nós permite reconstruir o caminho encontrado pela busca.
-
-## `SearchStrategy`
-
-Classe base para implementação dos algoritmos de busca.
-
-Novos algoritmos devem estender `SearchStrategy` e utilizar a interface fornecida pelo núcleo da biblioteca.
-
-Podem ser implementadas estratégias como:
-
-* Busca em Largura (BFS);
-* Busca em Profundidade (DFS);
-* Busca de Custo Uniforme;
-* Busca Gulosa;
-* A*;
-* IDA*;
-* RBFS;
-* Busca Bidirecional;
-* Graph Search.
-
-A estratégia de busca é responsável pelo controle da fronteira, dos estados explorados e das características específicas do algoritmo.
-
-
-## Métricas
-
-Estratégias utilizadas em experimentos podem coletar métricas para análise de desempenho, como:
+### Métricas
 
 | Métrica             | Descrição                              |
 | ------------------- | -------------------------------------- |
-| `nodes_expanded`    | Quantidade de nós expandidos.          |
+| `nodes_expanded`    | Nós retirados da fronteira.            |
+| `nodes_generated`   | Nós criados (incluindo a raiz).        |
 | `max_frontier_size` | Maior tamanho atingido pela fronteira. |
-| `execution_time`    | Tempo de execução do algoritmo.        |
-| `cost`              | Custo da solução encontrada.           |
+| `execution_time`    | Tempo de execução em segundos.         |
 
-As métricas devem ser mantidas separadas da representação do problema.
+## Algoritmos
 
-## Adição de novos problemas
+Todos derivam de `FrontierSearch`, que implementa o laço de busca uma única vez:
 
-A implementação de um novo problema deve seguir a estrutura:
+| Algoritmo                   | Fronteira | Observações                                                       |
+| --------------------------- | --------- | ----------------------------------------------------------------- |
+| `BFS(problem)`              | FIFO      | Árvore; ótima com custos unitários, mas revisita estados.         |
+| `DFS(problem)`              | LIFO      | Árvore; não é ótima e pode não terminar com ciclos.               |
+| `DLS(problem, depth_limit)` | LIFO      | DFS que não expande nós na profundidade limite.                   |
+| `GraphSearch(problem, mode)`| `"bfs"` ou `"dfs"` | Descarta estados já gerados; termina em espaços finitos. |
 
-1. Criar uma implementação de `State` para representar suas configurações.
-2. Criar as `Action` necessárias para representar suas transições.
-3. Criar uma implementação de `Problem` contendo suas regras.
-4. Implementar `actions()`, `is_goal()` e `heuristic()` quando aplicável.
-5. Validar o problema utilizando uma ou mais implementações de `SearchStrategy`.
+Para criar um novo algoritmo, estenda `SearchStrategy` (ou `FrontierSearch`, ajustando `lifo`,
+`depth_limit` e `skip_reached`).
 
-O novo problema deve ser compatível com as abstrações existentes, sem exigir alterações no núcleo da biblioteca.
+## Problemas
 
-## Boas práticas
+Importe de `search_lib.problems`. Todos expõem `initial_state`.
 
-* Estados utilizados em estruturas de busca devem possuir igualdade e hash consistentes.
-* Prefira representações imutáveis para os estados.
-* `Action.apply()` deve retornar `None` para ações inválidas.
-* Ações não devem modificar diretamente o estado recebido.
-* `Problem` não deve controlar estados visitados ou informações específicas da execução da busca.
-* `actions(state)` deve ser determinístico para um mesmo estado, quando a natureza do problema permitir.
-* A lógica do problema, o algoritmo de busca, as métricas e a visualização devem permanecer separados.
-* Novas implementações devem utilizar as abstrações existentes em vez de duplicar funcionalidades do núcleo.
+* **`HanoiProblem(disks=3, pegs=3)`**: os discos ficam em tuplas da base para o topo e devem ir da primeira
+  para a última haste. A solução ótima tem `2**n - 1` movimentos.
+* **`NQueensProblem(size=8)`**: posiciona uma rainha por linha, rejeitando conflitos de coluna e diagonal.
+  `N=2` e `N=3` não têm solução.
+* **`RobotGridProblem(map_size, initial_state, goal_position, obstacles=(), allowed_actions=..., goal_direction=None)`**:
+  robô com `x`, `y` e `Direction`; ações `L`, `R` e `F` (configuráveis). Como as ações são reversíveis,
+  prefira `GraphSearch`.
+* **`GridPathfinding(grid, initial_state, goal)`**: caminho com movimentos `U`, `D`, `L`, `R` em um `Grid`
+  com obstáculos. Pode ser lido de arquivo com `GridPathfinding.from_file(path)` (`S` início, `G` objetivo,
+  `#` obstáculo, `.` livre).
+
+`RobotGridProblem.open_square(n)` e `GridPathfinding.open_square(n)` criam um grid `n x n` vazio, do canto
+superior esquerdo ao inferior direito.
+
+```python
+from search_lib import GraphSearch
+from search_lib.problems import HanoiProblem
+
+problem = HanoiProblem(disks=3)
+result = GraphSearch(problem).search(problem.initial_state)
+print(result.solution_node.get_path(), result.metrics)
+```
+
+## Execução
+
+Comandos executados a partir da raiz do projeto.
+
+```text
+python -m unittest discover -s tests -v
+```
+
+Launcher (sem argumentos abre um menu interativo):
+
+```text
+python run.py
+python run.py hanoi 4 --algorithm graph-bfs
+python run.py robot 6
+python run.py queens 8 --algorithm dls --depth-limit 8
+python run.py maze small --algorithm bfs
+```
+
+O segundo argumento é o tamanho da instância ou, para `maze`, o nome de um mapa em `examples/maps`.
+
+Experimentos (CSV na saída padrão; `--plot` salva gráficos em `examples/plots`, requer `pip install .[plot]`):
+
+```text
+python -m examples.experiments
+python -m examples.experiments grid-tree --plot
+```

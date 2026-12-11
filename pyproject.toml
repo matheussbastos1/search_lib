@@ -7,3 +7,9 @@ name = "search_lib"
 version = "0.1.0"
 description = "Biblioteca para algoritmos de busca"
 requires-python = ">=3.10"
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+
+[tool.setuptools.packages.find]
+include = ["search_lib*"]
