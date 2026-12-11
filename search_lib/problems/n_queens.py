@@ -25,6 +25,8 @@ class PlaceQueenAction(Action):
 
 class NQueensProblem(Problem):
     def __init__(self, size: int = 8):
+        if size < 1:
+            raise ValueError(f"size deve ser >= 1, recebido: {size}")
         self.size = size
         self._placements = [PlaceQueenAction(column) for column in range(size)]
 

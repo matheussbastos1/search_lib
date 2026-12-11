@@ -143,6 +143,14 @@ class NQueensTests(unittest.TestCase):
             with self.subTest(size=size):
                 self.assertIsNone(GraphSearch(NQueensProblem(size)).search(NQueensState()).solution_node)
 
+    def test_invalid_size_and_completed_state_actions(self):
+        with self.assertRaises(ValueError):
+            NQueensProblem(0)
+        problem = NQueensProblem(1)
+        solution = DFS(problem).search(NQueensState()).solution_node
+        self.assert_valid_solution(solution.state, 1)
+        self.assertEqual(problem.actions(solution.state), [])
+
 
 if __name__ == "__main__":
     unittest.main()
