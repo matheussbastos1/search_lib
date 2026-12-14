@@ -110,6 +110,25 @@ class RobotGridTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RobotGridProblem.open_square(0)
 
+    def test_from_file_loads_map_and_validates_markers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            map_file = Path(folder) / "robot.txt"
+            map_file.write_text("S.#\n..G\n", encoding="utf-8")
+            problem, start = RobotGridProblem.from_file(map_file)
+            self.assertEqual(start, RobotState(0, 0, Direction.EAST))
+            self.assertEqual(problem.goal_position, (2, 1))
+            self.assertEqual(GraphSearch(problem).search(start).solution_node.depth, 5)
+
+            missing_start = Path(folder) / "no_start.txt"
+            missing_start.write_text("..G\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                RobotGridProblem.from_file(missing_start)
+
+            missing_goal = Path(folder) / "no_goal.txt"
+            missing_goal.write_text("S..\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                RobotGridProblem.from_file(missing_goal)
+
 
 class GridPathfindingTests(unittest.TestCase):
     def test_actions_return_only_free_moves(self):

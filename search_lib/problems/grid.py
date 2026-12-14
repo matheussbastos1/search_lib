@@ -63,6 +63,13 @@ def _parse_map(path: str | Path) -> tuple[Grid, GridState | None, GridState]:
     return Grid(max(map(len, rows)), len(rows), frozenset(obstacles)), start, goal
 
 
+def load_map(path: str | Path) -> tuple[Grid, GridState, GridState]:
+    grid, start, goal = _parse_map(path)
+    if start is None:
+        raise ValueError("O mapa precisa ter 'S' (início) e 'G' (objetivo).")
+    return grid, start, goal
+
+
 class GridPathfinding(Problem):
     def __init__(
         self,
@@ -88,9 +95,7 @@ class GridPathfinding(Problem):
 
     @classmethod
     def from_file(cls, path: str | Path, allow_diagonals: bool = False) -> tuple[GridPathfinding, GridState]:
-        grid, start, goal = _parse_map(path)
-        if start is None:
-            raise ValueError("O mapa precisa ter 'S' (início) e 'G' (objetivo).")
+        grid, start, goal = load_map(path)
         return cls((grid.width, grid.height), goal, grid.obstacles, allow_diagonals=allow_diagonals), start
 
     def actions(self, state: GridState) -> list[Action]:
