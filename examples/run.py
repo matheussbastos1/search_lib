@@ -6,8 +6,9 @@ from pathlib import Path
 
 from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchNode, SearchStrategy, State
 from search_lib.problems import (
+    Direction,
+    Grid,
     GridPathfinding,
-    GridState,
     HanoiProblem,
     HanoiState,
     NQueensProblem,
@@ -46,24 +47,42 @@ def show_board(problem: NQueensProblem, node: SearchNode) -> None:
         print(" ".join("Q" if square == column else "." for square in range(problem.size)))
 
 
+DIRECTION_ARROWS = {
+    Direction.NORTH: "^",
+    Direction.EAST: ">",
+    Direction.SOUTH: "v",
+    Direction.WEST: "<",
+}
+
+
+def render_grid(grid: Grid, marks: dict[tuple[int, int], str]) -> None:
+    for y in range(grid.height):
+        print("".join(marks.get((x, y), "#" if (x, y) in grid.obstacles else ".") for x in range(grid.width)))
+
+
 def show_maze(problem: GridPathfinding, node: SearchNode) -> None:
     show_path(problem, node)
-    path = set()
+    marks: dict[tuple[int, int], str] = {}
     while node.parent:
-        path.add(node.state)
+        marks[(node.state.x, node.state.y)] = "*"
         node = node.parent
-    marks = {node.state: "S", problem.goal: "G"}
+    marks[(node.state.x, node.state.y)] = "S"
+    marks[(problem.goal.x, problem.goal.y)] = "G"
+    render_grid(problem.grid, marks)
 
-    def symbol(x: int, y: int) -> str:
-        state = GridState(x, y)
-        if state in marks:
-            return marks[state]
-        if (x, y) in problem.grid.obstacles:
-            return "#"
-        return "*" if state in path else "."
 
-    for y in range(problem.grid.height):
-        print("".join(symbol(x, y) for x in range(problem.grid.width)))
+def show_robot(problem: RobotGridProblem, node: SearchNode) -> None:
+    show_path(problem, node)
+    trail: list[SearchNode] = []
+    current: SearchNode | None = node
+    while current:
+        trail.append(current)
+        current = current.parent
+    marks = {(step.state.x, step.state.y): DIRECTION_ARROWS[step.state.direction] for step in reversed(trail)}
+    root = trail[-1].state
+    marks[(root.x, root.y)] = "S"
+    marks[problem.goal_position] = "G"
+    render_grid(problem.grid, marks)
 
 
 @dataclass(frozen=True)
@@ -84,7 +103,14 @@ EXAMPLES = {
         "graph-bfs",
         lambda p: (HanoiProblem(int(p)), HanoiState.initial(int(p))),
     ),
-    "robot": Example("Robô em grid", "Lado do grid", "5", "graph-bfs", lambda p: RobotGridProblem.open_square(int(p))),
+    "robot": Example(
+        "Robô em grid",
+        "Lado do grid",
+        "5",
+        "graph-bfs",
+        lambda p: RobotGridProblem.open_square(int(p)),
+        show_robot,
+    ),
     "queens": Example(
         "N-queens",
         "Valor de N",
