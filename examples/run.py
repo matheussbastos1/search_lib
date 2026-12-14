@@ -2,6 +2,7 @@ import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
+from itertools import groupby
 from pathlib import Path
 
 from search_lib import BFS, DFS, DLS, GraphSearch, Problem, SearchMetrics, SearchNode, SearchStrategy, State
@@ -13,6 +14,7 @@ from search_lib.problems import (
     HanoiState,
     NQueensProblem,
     NQueensState,
+    RobotActionKind,
     RobotGridProblem,
 )
 
@@ -53,36 +55,93 @@ DIRECTION_ARROWS = {
     Direction.SOUTH: "v",
     Direction.WEST: "<",
 }
+DIRECTION_NAMES = {
+    Direction.NORTH: "Norte",
+    Direction.EAST: "Leste",
+    Direction.SOUTH: "Sul",
+    Direction.WEST: "Oeste",
+}
+MOVE_ARROWS = {"U": "^", "D": "v", "L": "<", "R": ">", "UL": "\\", "UR": "/", "DL": "/", "DR": "\\"}
+MOVE_NAMES = {
+    "U": "Cima (U)",
+    "D": "Baixo (D)",
+    "L": "Esquerda (L)",
+    "R": "Direita (R)",
+    "UL": "Cima-Esquerda (UL)",
+    "UR": "Cima-Direita (UR)",
+    "DL": "Baixo-Esquerda (DL)",
+    "DR": "Baixo-Direita (DR)",
+}
+ROBOT_ACTION_NAMES = {
+    RobotActionKind.FORWARD: "F (Avançar)",
+    RobotActionKind.TURN_LEFT: "L (Girar esquerda)",
+    RobotActionKind.TURN_RIGHT: "R (Girar direita)",
+}
 
 
-def render_grid(grid: Grid, marks: dict[tuple[int, int], str]) -> None:
+def _node_trail(node: SearchNode) -> list[SearchNode]:
+    trail = []
+    while node:
+        trail.append(node)
+        node = node.parent
+    return trail[::-1]
+
+
+def render_grid(grid: Grid, marks: dict[tuple[int, int], str], legend: str) -> None:
+    col_width = len(str(max(grid.width - 1, 0)))
+    row_width = len(str(max(grid.height - 1, 0)))
+    header = " " * (row_width + 1) + " ".join(f"{x:>{col_width}}" for x in range(grid.width))
+    print(header)
     for y in range(grid.height):
-        print("".join(marks.get((x, y), "#" if (x, y) in grid.obstacles else ".") for x in range(grid.width)))
+        cells = [
+            f"{marks.get((x, y), '#' if (x, y) in grid.obstacles else '.'):>{col_width}}"
+            for x in range(grid.width)
+        ]
+        print(f"{y:>{row_width}} " + " ".join(cells))
+    print(f"Legenda: {legend}")
 
 
 def show_maze(problem: GridPathfinding, node: SearchNode) -> None:
-    show_path(problem, node)
-    marks: dict[tuple[int, int], str] = {}
-    while node.parent:
-        marks[(node.state.x, node.state.y)] = "*"
-        node = node.parent
-    marks[(node.state.x, node.state.y)] = "S"
+    trail = _node_trail(node)
+    marks = {
+        (step.state.x, step.state.y): MOVE_ARROWS.get(next_step.action.name, "*")
+        for step, next_step in zip(trail, trail[1:])
+    }
+    marks[(trail[0].state.x, trail[0].state.y)] = "S"
     marks[(problem.goal.x, problem.goal.y)] = "G"
-    render_grid(problem.grid, marks)
+    render_grid(
+        problem.grid,
+        marks,
+        "S = início | G = objetivo | # = parede | . = livre | ^ > v < = direção do movimento",
+    )
+    show_path(problem, node)
+    grouped = [f"{sum(1 for _ in group)}x {MOVE_NAMES.get(name, name)}" for name, group in groupby(map(str, node.get_path()))]
+    print("Resumo:", " -> ".join(grouped))
 
 
 def show_robot(problem: RobotGridProblem, node: SearchNode) -> None:
-    show_path(problem, node)
-    trail: list[SearchNode] = []
-    current: SearchNode | None = node
-    while current:
-        trail.append(current)
-        current = current.parent
-    marks = {(step.state.x, step.state.y): DIRECTION_ARROWS[step.state.direction] for step in reversed(trail)}
-    root = trail[-1].state
-    marks[(root.x, root.y)] = "S"
+    trail = _node_trail(node)
+    marks = {(step.state.x, step.state.y): DIRECTION_ARROWS[step.state.direction] for step in trail}
+    marks[(trail[0].state.x, trail[0].state.y)] = "S"
     marks[problem.goal_position] = "G"
-    render_grid(problem.grid, marks)
+    render_grid(
+        problem.grid,
+        marks,
+        "S = início | G = objetivo | # = parede | . = livre | ^ > v < = direção de saída",
+    )
+    show_path(problem, node)
+    print("Passo a passo:")
+    transitions = list(zip(trail, trail[1:]))
+    for index, (kind, group) in enumerate(groupby(transitions, key=lambda pair: pair[1].action.kind), start=1):
+        steps = list(group)
+        start = steps[0][0].state
+        end = steps[-1][1].state
+        label = f"{len(steps)}x {ROBOT_ACTION_NAMES[kind]}"
+        if kind is RobotActionKind.FORWARD:
+            detail = f"({start.x}, {start.y}) -> ({end.x}, {end.y}) [{DIRECTION_NAMES[end.direction]}]"
+        else:
+            detail = f"({start.x}, {start.y}) {DIRECTION_NAMES[start.direction]} -> {DIRECTION_NAMES[end.direction]}"
+        print(f"  {index}. {label:<24} : {detail}")
 
 
 @dataclass(frozen=True)
