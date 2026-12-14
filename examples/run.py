@@ -144,6 +144,12 @@ def show_robot(problem: RobotGridProblem, node: SearchNode) -> None:
         print(f"  {index}. {label:<24} : {detail}")
 
 
+def build_robot(parameter: str) -> tuple[RobotGridProblem, State]:
+    if parameter.isdigit():
+        return RobotGridProblem.open_square(int(parameter))
+    return RobotGridProblem.from_file(MAPS / f"{parameter}.txt")
+
+
 @dataclass(frozen=True)
 class Example:
     title: str
@@ -164,10 +170,10 @@ EXAMPLES = {
     ),
     "robot": Example(
         "Robô em grid",
-        "Lado do grid",
-        "5",
+        "Mapa em examples/maps ou lado do grid",
+        "maze",
         "graph-bfs",
-        lambda p: RobotGridProblem.open_square(int(p)),
+        build_robot,
         show_robot,
     ),
     "queens": Example(

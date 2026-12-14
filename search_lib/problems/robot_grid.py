@@ -3,9 +3,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum
+from pathlib import Path
 
 from search_lib.core import Action, Problem, State
-from search_lib.problems.grid import Grid
+from search_lib.problems.grid import Grid, load_map
 
 
 class Direction(Enum):
@@ -68,6 +69,24 @@ class RobotGridProblem(Problem):
     @classmethod
     def open_square(cls, size: int) -> tuple[RobotGridProblem, RobotState]:
         return cls((size, size), (size - 1, size - 1)), RobotState(0, 0, Direction.EAST)
+
+    @classmethod
+    def from_file(
+        cls,
+        path: str | Path,
+        initial_direction: Direction = Direction.EAST,
+        allowed_actions: Iterable[RobotActionKind | str] = tuple(RobotActionKind),
+        goal_direction: Direction | None = None,
+    ) -> tuple[RobotGridProblem, RobotState]:
+        grid, start, goal = load_map(path)
+        problem = cls(
+            (grid.width, grid.height),
+            (goal.x, goal.y),
+            grid.obstacles,
+            allowed_actions=allowed_actions,
+            goal_direction=goal_direction,
+        )
+        return problem, RobotState(start.x, start.y, initial_direction)
 
     def actions(self, state: RobotState) -> list[Action]:
         dx, dy = state.direction.value
